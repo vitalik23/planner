@@ -30,10 +30,17 @@ export default function App() {
   const [day, setDay] = useState(todayKey)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ text: string; day: string } | null>(null)
   const touchX = useRef<number | null>(null)
   const addInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => saveTasks(data), [data])
+
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 4000)
+    return () => clearTimeout(t)
+  }, [toast])
 
   // Keep "today" correct when the app stays open past midnight.
   useEffect(() => {
@@ -83,14 +90,30 @@ export default function App() {
     addInput.current?.blur()
   }
 
-  const saveTask = (input: TaskInput) => {
+  const saveTask = (input: TaskInput, date: string) => {
     // Drop old timing fields so a task has either a duration or a slot.
     const timing = { note: input.note, duration: input.duration, start: input.start, end: input.end }
+    const label = relativeLabel(date)?.toLowerCase() ?? formatShort(date)
     if (editingId) {
-      updateDay(day, (list) => list.map((t) => (t.id === editingId ? { ...t, text: input.text, ...timing } : t)))
+      if (date === day) {
+        updateDay(day, (list) => list.map((t) => (t.id === editingId ? { ...t, text: input.text, ...timing } : t)))
+      } else {
+        // Move: take the task off this day and append it to the chosen one.
+        setData((prev) => {
+          const task = (prev[day] ?? []).find((t) => t.id === editingId)
+          if (!task) return prev
+          return {
+            ...prev,
+            [day]: (prev[day] ?? []).filter((t) => t.id !== editingId),
+            [date]: [...(prev[date] ?? []), { ...task, text: input.text, ...timing, createdAt: Date.now() }],
+          }
+        })
+        setToast({ text: `Перенесено на ${label}`, day: date })
+      }
       closeSheet()
     } else {
-      updateDay(day, (list) => [...list, { id: newId(), text: input.text, done: false, createdAt: Date.now(), ...timing }])
+      updateDay(date, (list) => [...list, { id: newId(), text: input.text, done: false, createdAt: Date.now(), ...timing }])
+      if (date !== day) setToast({ text: `Додано на ${label}`, day: date })
     }
   }
 
@@ -248,7 +271,7 @@ export default function App() {
                 <ul className="list">{done.map(renderTask)}</ul>
               </section>
             )}
-            <p className="hint">Торкніться задачі, щоб змінити її чи видалити. Свайп перемикає день.</p>
+            <p className="hint">Торкніться задачі, щоб змінити, перенести на інший день чи видалити. Свайп перемикає день.</p>
           </>
         )}
       </main>
@@ -266,10 +289,25 @@ export default function App() {
         </button>
       </footer>
 
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast.text}</span>
+          <button
+            onClick={() => {
+              setDay(toast.day)
+              setToast(null)
+            }}
+          >
+            Відкрити
+          </button>
+        </div>
+      )}
+
       <TaskSheet
         open={sheetOpen}
         task={editing}
-        dayLabel={rel ?? formatShort(day)}
+        day={day}
+        today={today}
         onClose={closeSheet}
         onSave={saveTask}
         onDelete={removeEditing}

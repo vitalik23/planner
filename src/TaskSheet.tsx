@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { Task } from './storage'
 import { formatDuration, fromMinutes, nextSlot, toMinutes } from './time'
-import { Minus, Plus, Trash } from './icons'
+import { Calendar, Minus, Plus, Trash } from './icons'
+import { addDays, formatShort, relativeLabel } from './dates'
 
 export type TaskInput = Pick<Task, 'text' | 'note' | 'duration' | 'start' | 'end'>
 type Mode = 'none' | 'duration' | 'time'
@@ -12,26 +13,31 @@ type Props = {
   open: boolean
   /** Task being edited, or null when adding. */
   task: Task | null
-  dayLabel: string
+  /** Day currently shown; the sheet's date starts here. */
+  day: string
+  today: string
   onClose: () => void
-  onSave: (input: TaskInput) => void
+  /** `date` is the day the task should end up on. */
+  onSave: (input: TaskInput, date: string) => void
   onDelete: () => void
   inputRef: React.RefObject<HTMLInputElement | null>
 }
 
-export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDelete, inputRef }: Props) {
+export default function TaskSheet({ open, task, day, today, onClose, onSave, onDelete, inputRef }: Props) {
   const [text, setText] = useState('')
   const [note, setNote] = useState('')
   const [mode, setMode] = useState<Mode>('none')
   const [duration, setDuration] = useState(30)
   const [start, setStart] = useState(nextSlot)
   const [end, setEnd] = useState(() => fromMinutes(toMinutes(nextSlot()) + 60))
+  const [date, setDate] = useState(day)
   const [wasOpen, setWasOpen] = useState(false)
 
   // Reset the form each time the sheet opens (state adjusted during render).
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
+      setDate(day)
       if (task) {
         setText(task.text)
         setNote(task.note ?? '')
@@ -63,7 +69,7 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
     e.preventDefault()
     if (!valid) return
     const base = { text: text.trim(), note: note.trim() || undefined }
-    onSave(mode === 'none' ? base : mode === 'duration' ? { ...base, duration } : { ...base, start, end })
+    onSave(mode === 'none' ? base : mode === 'duration' ? { ...base, duration } : { ...base, start, end }, date)
     if (!task) {
       // Stay open for the next task; a new slot starts where this one ended.
       setText('')
@@ -81,12 +87,17 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
     setStart(v)
   }
 
+  const tomorrow = addDays(today, 1)
+  const moving = Boolean(task) && date !== day
+  const dateLabel = relativeLabel(date) ?? formatShort(date)
+  const pickerOn = date !== today && date !== tomorrow
+
   return (
     <>
       <div className={`backdrop${open ? ' open' : ''}`} onClick={onClose} />
       <form className={`add-sheet${open ? ' open' : ''}`} onSubmit={submit}>
         <div className="add-head">
-          <span>{task ? 'Редагувати задачу' : `Нова задача · ${dayLabel}`}</span>
+          <span>{task ? 'Редагувати задачу' : `Нова задача · ${dateLabel}`}</span>
           <button type="button" className="link" onClick={onClose}>
             {task ? 'Скасувати' : 'Готово'}
           </button>
@@ -157,6 +168,29 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
           </div>
         )}
 
+        <div className="date-row">
+          <span className="date-label">{task ? 'День' : 'На день'}</span>
+          <div className="chips">
+            <button type="button" className={date === today ? 'on' : ''} onClick={() => setDate(today)}>
+              Сьогодні
+            </button>
+            <button type="button" className={date === tomorrow ? 'on' : ''} onClick={() => setDate(tomorrow)}>
+              Завтра
+            </button>
+            <label className={`date-pick${pickerOn ? ' on' : ''}`}>
+              <Calendar size={15} />
+              <span>{pickerOn ? formatShort(date) : 'Інша дата'}</span>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => e.target.value && setDate(e.target.value)}
+                aria-label="Обрати дату"
+              />
+            </label>
+          </div>
+          {moving && <p className="move-info">Задачу буде перенесено: {formatShort(day)} → {dateLabel}</p>}
+        </div>
+
         <div className="sheet-actions">
           {task && (
             <button type="button" className="trash" aria-label="Видалити" onClick={onDelete}>
@@ -164,7 +198,7 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
             </button>
           )}
           <button type="submit" className="primary" disabled={!valid}>
-            {task ? 'Зберегти' : 'Додати задачу'}
+            {moving ? 'Перенести' : task ? 'Зберегти' : 'Додати задачу'}
           </button>
         </div>
       </form>
