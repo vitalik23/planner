@@ -1,6 +1,8 @@
 export type Task = {
   id: string
   text: string
+  /** Optional longer description. */
+  note?: string
   done: boolean
   createdAt: number
   /** Planned length in minutes (when no exact time is set). */

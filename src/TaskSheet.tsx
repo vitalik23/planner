@@ -3,7 +3,7 @@ import type { Task } from './storage'
 import { formatDuration, fromMinutes, nextSlot, toMinutes } from './time'
 import { Minus, Plus, Trash } from './icons'
 
-export type TaskInput = Pick<Task, 'text' | 'duration' | 'start' | 'end'>
+export type TaskInput = Pick<Task, 'text' | 'note' | 'duration' | 'start' | 'end'>
 type Mode = 'none' | 'duration' | 'time'
 
 const PRESETS = [15, 30, 45, 60, 90, 120]
@@ -21,6 +21,7 @@ type Props = {
 
 export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDelete, inputRef }: Props) {
   const [text, setText] = useState('')
+  const [note, setNote] = useState('')
   const [mode, setMode] = useState<Mode>('none')
   const [duration, setDuration] = useState(30)
   const [start, setStart] = useState(nextSlot)
@@ -33,6 +34,7 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
     if (open) {
       if (task) {
         setText(task.text)
+        setNote(task.note ?? '')
         if (task.start && task.end) {
           setMode('time')
           setStart(task.start)
@@ -45,6 +47,7 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
         }
       } else {
         setText('')
+        setNote('')
         const s = nextSlot()
         setStart(s)
         setEnd(fromMinutes(toMinutes(s) + 60))
@@ -59,11 +62,12 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!valid) return
-    const base = { text: text.trim() }
+    const base = { text: text.trim(), note: note.trim() || undefined }
     onSave(mode === 'none' ? base : mode === 'duration' ? { ...base, duration } : { ...base, start, end })
     if (!task) {
       // Stay open for the next task; a new slot starts where this one ended.
       setText('')
+      setNote('')
       if (mode === 'time') {
         setStart(end)
         setEnd(fromMinutes(toMinutes(end) + slotMinutes))
@@ -96,6 +100,14 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
           placeholder="Що потрібно зробити?"
           enterKeyHint="done"
           aria-label="Назва задачі"
+        />
+        <textarea
+          className="note-input"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Опис (необов'язково)"
+          rows={2}
+          aria-label="Опис задачі"
         />
 
         <div className="segmented" role="tablist">

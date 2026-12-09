@@ -85,7 +85,7 @@ export default function App() {
 
   const saveTask = (input: TaskInput) => {
     // Drop old timing fields so a task has either a duration or a slot.
-    const timing = { duration: input.duration, start: input.start, end: input.end }
+    const timing = { note: input.note, duration: input.duration, start: input.start, end: input.end }
     if (editingId) {
       updateDay(day, (list) => list.map((t) => (t.id === editingId ? { ...t, text: input.text, ...timing } : t)))
       closeSheet()
@@ -140,6 +140,7 @@ export default function App() {
     <li key={t.id} className={`card${t.done ? ' done' : ''}${t.start ? ' timed' : ''}`}>
       <div className="card-body" onClick={() => openEdit(t.id)}>
         <div className="card-title">{t.text}</div>
+        {t.note && <div className="card-note">{t.note}</div>}
         {timeLabel(t) && (
           <div className="card-sub">
             <Clock size={13} />
