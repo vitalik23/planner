@@ -4,7 +4,7 @@ import { formatDuration, fromMinutes, nextSlot, toMinutes } from './time'
 import { Minus, Plus, Trash } from './icons'
 
 export type TaskInput = Pick<Task, 'text' | 'duration' | 'start' | 'end'>
-type Mode = 'duration' | 'time'
+type Mode = 'none' | 'duration' | 'time'
 
 const PRESETS = [15, 30, 45, 60, 90, 120]
 
@@ -21,7 +21,7 @@ type Props = {
 
 export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDelete, inputRef }: Props) {
   const [text, setText] = useState('')
-  const [mode, setMode] = useState<Mode>('duration')
+  const [mode, setMode] = useState<Mode>('none')
   const [duration, setDuration] = useState(30)
   const [start, setStart] = useState(nextSlot)
   const [end, setEnd] = useState(() => fromMinutes(toMinutes(nextSlot()) + 60))
@@ -37,9 +37,11 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
           setMode('time')
           setStart(task.start)
           setEnd(task.end)
-        } else {
+        } else if (task.duration) {
           setMode('duration')
-          setDuration(task.duration ?? 30)
+          setDuration(task.duration)
+        } else {
+          setMode('none')
         }
       } else {
         setText('')
@@ -52,13 +54,13 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
 
   const slotMinutes = toMinutes(end) - toMinutes(start)
   const timeValid = Boolean(start && end) && slotMinutes > 0
-  const valid = text.trim().length > 0 && (mode === 'duration' ? duration > 0 : timeValid)
+  const valid = text.trim().length > 0 && (mode === 'none' || (mode === 'duration' ? duration > 0 : timeValid))
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!valid) return
     const base = { text: text.trim() }
-    onSave(mode === 'duration' ? { ...base, duration } : { ...base, start, end })
+    onSave(mode === 'none' ? base : mode === 'duration' ? { ...base, duration } : { ...base, start, end })
     if (!task) {
       // Stay open for the next task; a new slot starts where this one ended.
       setText('')
@@ -97,6 +99,9 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
         />
 
         <div className="segmented" role="tablist">
+          <button type="button" className={mode === 'none' ? 'on' : ''} onClick={() => setMode('none')}>
+            Без часу
+          </button>
           <button type="button" className={mode === 'duration' ? 'on' : ''} onClick={() => setMode('duration')}>
             Тривалість
           </button>
@@ -105,7 +110,7 @@ export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDel
           </button>
         </div>
 
-        {mode === 'duration' ? (
+        {mode === 'none' ? null : mode === 'duration' ? (
           <div className="duration">
             <div className="stepper">
               <button type="button" aria-label="Менше" onClick={() => setDuration((d) => Math.max(5, d - 5))}>

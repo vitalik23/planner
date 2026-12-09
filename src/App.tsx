@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadTasks, newId, saveTasks, type Task, type TasksByDay } from './storage'
 import {
-  addDays, formatMonth, formatShort, formatTime, formatWeekday, fromKey, relativeLabel, todayKey, weekOf,
+  addDays, formatMonth, formatShort, formatWeekday, fromKey, relativeLabel, todayKey, weekOf,
 } from './dates'
 import { Check, ChevronLeft, ChevronRight, Clock, Home, Plus, Arrow } from './icons'
 import TaskSheet, { type TaskInput } from './TaskSheet'
@@ -133,17 +133,19 @@ export default function App() {
   const timeLabel = (t: Task) => {
     if (t.start && t.end) return `${t.start} – ${t.end} · ${formatDuration(taskMinutes(t))}`
     if (t.duration) return formatDuration(t.duration)
-    return `Додано о ${formatTime(t.createdAt)}`
+    return null
   }
 
   const renderTask = (t: Task) => (
     <li key={t.id} className={`card${t.done ? ' done' : ''}${t.start ? ' timed' : ''}`}>
       <div className="card-body" onClick={() => openEdit(t.id)}>
         <div className="card-title">{t.text}</div>
-        <div className="card-sub">
-          <Clock size={13} />
-          {timeLabel(t)}
-        </div>
+        {timeLabel(t) && (
+          <div className="card-sub">
+            <Clock size={13} />
+            {timeLabel(t)}
+          </div>
+        )}
       </div>
       <button
         className="check"

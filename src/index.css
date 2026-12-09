@@ -130,7 +130,7 @@ h3 { margin: 0 0 12px; font-size: 16px; font-weight: 600; display: flex; align-i
   border-radius: 16px; padding: 13px 14px; outline: 0; }
 .text-input:focus { border-color: var(--blue); background: #fff; }
 
-.segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 14px; padding: 4px;
+.segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 14px; padding: 4px;
   background: var(--bg); border-radius: 14px; }
 .segmented button { padding: 9px 0; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .segmented button.on { background: #fff; color: var(--text); box-shadow: 0 2px 8px rgba(30, 50, 110, .08); }
