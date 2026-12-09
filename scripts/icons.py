@@ -1,7 +1,7 @@
 from PIL import Image, ImageDraw
 import sys
 def make(size, path, pad=0.0):
-    img = Image.new("RGB", (size, size), (79, 70, 229))
+    img = Image.new("RGB", (size, size), (22, 98, 245))
     d = ImageDraw.Draw(img)
     s = size
     # white rounded card
@@ -9,7 +9,7 @@ def make(size, path, pad=0.0):
     d.rounded_rectangle([m, m, s-m, s-m], radius=s*0.08, fill=(255,255,255))
     # check mark
     w = max(2, int(s*0.06))
-    d.line([(s*0.36, s*0.52), (s*0.46, s*0.62), (s*0.65, s*0.40)], fill=(79,70,229), width=w, joint="curve")
+    d.line([(s*0.36, s*0.52), (s*0.46, s*0.62), (s*0.65, s*0.40)], fill=(22,98,245), width=w, joint="curve")
     img.save(path)
 out = sys.argv[1]
 make(180, f"{out}/apple-touch-icon.png")

@@ -47,3 +47,19 @@ export function relativeLabel(key: string) {
   if (key === addDays(t, -1)) return 'Вчора'
   return null
 }
+
+const monthFmt = new Intl.DateTimeFormat('uk-UA', { month: 'long', year: 'numeric' })
+export function formatMonth(key: string) {
+  const s = monthFmt.format(fromKey(key)).replace(' р.', '')
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+const timeFmt = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
+export function formatTime(ts: number) {
+  return timeFmt.format(new Date(ts))
+}
+
+const shortDate = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long' })
+export function formatShort(key: string) {
+  return shortDate.format(fromKey(key))
+}
