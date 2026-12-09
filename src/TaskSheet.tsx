@@ -1,0 +1,156 @@
+import { useState } from 'react'
+import type { Task } from './storage'
+import { formatDuration, fromMinutes, nextSlot, toMinutes } from './time'
+import { Minus, Plus, Trash } from './icons'
+
+export type TaskInput = Pick<Task, 'text' | 'duration' | 'start' | 'end'>
+type Mode = 'duration' | 'time'
+
+const PRESETS = [15, 30, 45, 60, 90, 120]
+
+type Props = {
+  open: boolean
+  /** Task being edited, or null when adding. */
+  task: Task | null
+  dayLabel: string
+  onClose: () => void
+  onSave: (input: TaskInput) => void
+  onDelete: () => void
+  inputRef: React.RefObject<HTMLInputElement | null>
+}
+
+export default function TaskSheet({ open, task, dayLabel, onClose, onSave, onDelete, inputRef }: Props) {
+  const [text, setText] = useState('')
+  const [mode, setMode] = useState<Mode>('duration')
+  const [duration, setDuration] = useState(30)
+  const [start, setStart] = useState(nextSlot)
+  const [end, setEnd] = useState(() => fromMinutes(toMinutes(nextSlot()) + 60))
+  const [wasOpen, setWasOpen] = useState(false)
+
+  // Reset the form each time the sheet opens (state adjusted during render).
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      if (task) {
+        setText(task.text)
+        if (task.start && task.end) {
+          setMode('time')
+          setStart(task.start)
+          setEnd(task.end)
+        } else {
+          setMode('duration')
+          setDuration(task.duration ?? 30)
+        }
+      } else {
+        setText('')
+        const s = nextSlot()
+        setStart(s)
+        setEnd(fromMinutes(toMinutes(s) + 60))
+      }
+    }
+  }
+
+  const slotMinutes = toMinutes(end) - toMinutes(start)
+  const timeValid = Boolean(start && end) && slotMinutes > 0
+  const valid = text.trim().length > 0 && (mode === 'duration' ? duration > 0 : timeValid)
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!valid) return
+    const base = { text: text.trim() }
+    onSave(mode === 'duration' ? { ...base, duration } : { ...base, start, end })
+    if (!task) {
+      // Stay open for the next task; a new slot starts where this one ended.
+      setText('')
+      if (mode === 'time') {
+        setStart(end)
+        setEnd(fromMinutes(toMinutes(end) + slotMinutes))
+      }
+      inputRef.current?.focus()
+    }
+  }
+
+  const changeStart = (v: string) => {
+    if (v && timeValid) setEnd(fromMinutes(toMinutes(v) + slotMinutes))
+    setStart(v)
+  }
+
+  return (
+    <>
+      <div className={`backdrop${open ? ' open' : ''}`} onClick={onClose} />
+      <form className={`add-sheet${open ? ' open' : ''}`} onSubmit={submit}>
+        <div className="add-head">
+          <span>{task ? 'Редагувати задачу' : `Нова задача · ${dayLabel}`}</span>
+          <button type="button" className="link" onClick={onClose}>
+            {task ? 'Скасувати' : 'Готово'}
+          </button>
+        </div>
+
+        <input
+          ref={inputRef}
+          className="text-input"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Що потрібно зробити?"
+          enterKeyHint="done"
+          aria-label="Назва задачі"
+        />
+
+        <div className="segmented" role="tablist">
+          <button type="button" className={mode === 'duration' ? 'on' : ''} onClick={() => setMode('duration')}>
+            Тривалість
+          </button>
+          <button type="button" className={mode === 'time' ? 'on' : ''} onClick={() => setMode('time')}>
+            Час з – до
+          </button>
+        </div>
+
+        {mode === 'duration' ? (
+          <div className="duration">
+            <div className="stepper">
+              <button type="button" aria-label="Менше" onClick={() => setDuration((d) => Math.max(5, d - 5))}>
+                <Minus size={18} />
+              </button>
+              <strong>{formatDuration(duration)}</strong>
+              <button type="button" aria-label="Більше" onClick={() => setDuration((d) => Math.min(24 * 60, d + 5))}>
+                <Plus size={18} />
+              </button>
+            </div>
+            <div className="chips">
+              {PRESETS.map((m) => (
+                <button type="button" key={m} className={duration === m ? 'on' : ''} onClick={() => setDuration(m)}>
+                  {formatDuration(m)}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="slot">
+            <label>
+              <span>З</span>
+              <input type="time" value={start} onChange={(e) => changeStart(e.target.value)} />
+            </label>
+            <label>
+              <span>До</span>
+              <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+            </label>
+            <p className={`slot-info${timeValid ? '' : ' error'}`}>
+              {timeValid ? `Тривалість: ${formatDuration(slotMinutes)}` : 'Кінець має бути пізніше за початок'}
+            </p>
+          </div>
+        )}
+
+        <div className="sheet-actions">
+          {task && (
+            <button type="button" className="trash" aria-label="Видалити" onClick={onDelete}>
+              <Trash size={20} />
+            </button>
+          )}
+          <button type="submit" className="primary" disabled={!valid}>
+            {task ? 'Зберегти' : 'Додати задачу'}
+          </button>
+        </div>
+      </form>
+    </>
+  )
+}

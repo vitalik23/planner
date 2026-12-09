@@ -3,6 +3,11 @@ export type Task = {
   text: string
   done: boolean
   createdAt: number
+  /** Planned length in minutes (when no exact time is set). */
+  duration?: number
+  /** Exact time slot, "HH:MM". */
+  start?: string
+  end?: string
 }
 
 export type TasksByDay = Record<string, Task[]>

@@ -3,7 +3,9 @@ import { loadTasks, newId, saveTasks, type Task, type TasksByDay } from './stora
 import {
   addDays, formatMonth, formatShort, formatTime, formatWeekday, fromKey, relativeLabel, todayKey, weekOf,
 } from './dates'
-import { Check, ChevronLeft, ChevronRight, Home, Plus, Trash, Arrow } from './icons'
+import { Check, ChevronLeft, ChevronRight, Clock, Home, Plus, Arrow } from './icons'
+import TaskSheet, { type TaskInput } from './TaskSheet'
+import { byTime, formatDuration, taskMinutes } from './time'
 
 const SEGMENTS = 6
 
@@ -26,8 +28,7 @@ export default function App() {
   const [data, setData] = useState<TasksByDay>(loadTasks)
   const [today, setToday] = useState(todayKey)
   const [day, setDay] = useState(todayKey)
-  const [draft, setDraft] = useState('')
-  const [adding, setAdding] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const touchX = useRef<number | null>(null)
   const addInput = useRef<HTMLInputElement>(null)
@@ -52,8 +53,10 @@ export default function App() {
   }, [])
 
   const tasks = data[day] ?? []
-  const active = tasks.filter((t) => !t.done).sort((a, b) => a.createdAt - b.createdAt)
-  const done = tasks.filter((t) => t.done).sort((a, b) => a.createdAt - b.createdAt)
+  const active = tasks.filter((t) => !t.done).sort(byTime)
+  const done = tasks.filter((t) => t.done).sort(byTime)
+  const activeMinutes = active.reduce((sum, t) => sum + taskMinutes(t), 0)
+  const editing = tasks.find((t) => t.id === editingId) ?? null
   const pct = tasks.length ? Math.round((done.length / tasks.length) * 100) : 0
   const filledSegments = Math.round((pct / 100) * SEGMENTS)
   const week = weekOf(day)
@@ -64,31 +67,39 @@ export default function App() {
     setData((prev) => ({ ...prev, [key]: fn(prev[key] ?? []) }))
 
   const openAdd = () => {
-    setAdding(true)
+    setEditingId(null)
+    setSheetOpen(true)
     // Focus synchronously inside the tap so iOS shows the keyboard.
     addInput.current?.focus()
   }
 
-  const addTask = (e: React.FormEvent) => {
-    e.preventDefault()
-    const text = draft.trim()
-    if (!text) return
-    updateDay(day, (list) => [...list, { id: newId(), text, done: false, createdAt: Date.now() }])
-    setDraft('')
+  const openEdit = (id: string) => {
+    setEditingId(id)
+    setSheetOpen(true)
+  }
+
+  const closeSheet = () => {
+    setSheetOpen(false)
+    addInput.current?.blur()
+  }
+
+  const saveTask = (input: TaskInput) => {
+    // Drop old timing fields so a task has either a duration or a slot.
+    const timing = { duration: input.duration, start: input.start, end: input.end }
+    if (editingId) {
+      updateDay(day, (list) => list.map((t) => (t.id === editingId ? { ...t, text: input.text, ...timing } : t)))
+      closeSheet()
+    } else {
+      updateDay(day, (list) => [...list, { id: newId(), text: input.text, done: false, createdAt: Date.now(), ...timing }])
+    }
   }
 
   const toggle = (id: string) =>
     updateDay(day, (list) => list.map((t) => (t.id === id ? { ...t, done: !t.done } : t)))
 
-  const remove = (id: string) => {
-    updateDay(day, (list) => list.filter((t) => t.id !== id))
-    setEditingId(null)
-  }
-
-  const rename = (id: string, text: string) => {
-    const value = text.trim()
-    if (value) updateDay(day, (list) => list.map((t) => (t.id === id ? { ...t, text: value } : t)))
-    setEditingId(null)
+  const removeEditing = () => {
+    updateDay(day, (list) => list.filter((t) => t.id !== editingId))
+    closeSheet()
   }
 
   const moveUnfinishedToToday = () => {
@@ -107,7 +118,7 @@ export default function App() {
 
   const onTouchStart = (e: React.TouchEvent) => (touchX.current = e.touches[0].clientX)
   const onTouchEnd = (e: React.TouchEvent) => {
-    if (touchX.current === null || editingId || adding) return
+    if (touchX.current === null || sheetOpen) return
     const dx = e.changedTouches[0].clientX - touchX.current
     touchX.current = null
     if (Math.abs(dx) > 70) setDay((d) => addDays(d, dx < 0 ? 1 : -1))
@@ -119,45 +130,28 @@ export default function App() {
   else if (pct >= 60) subtitle = isToday ? 'Задачі на сьогодні майже виконані!' : 'Майже все виконано!'
   else subtitle = `Залишилось ${active.length} ${tasksWord(active.length)}`
 
+  const timeLabel = (t: Task) => {
+    if (t.start && t.end) return `${t.start} – ${t.end} · ${formatDuration(taskMinutes(t))}`
+    if (t.duration) return formatDuration(t.duration)
+    return `Додано о ${formatTime(t.createdAt)}`
+  }
+
   const renderTask = (t: Task) => (
-    <li key={t.id} className={`card${t.done ? ' done' : ''}`}>
-      {editingId === t.id ? (
-        <>
-          <input
-            className="edit"
-            defaultValue={t.text}
-            autoFocus
-            enterKeyHint="done"
-            onBlur={(e) => rename(t.id, e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-              if (e.key === 'Escape') setEditingId(null)
-            }}
-          />
-          <button
-            className="trash"
-            aria-label="Видалити"
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={() => remove(t.id)}
-          >
-            <Trash size={20} />
-          </button>
-        </>
-      ) : (
-        <>
-          <div className="card-body" onClick={() => setEditingId(t.id)}>
-            <div className="card-title">{t.text}</div>
-            <div className="card-sub">Додано о {formatTime(t.createdAt)}</div>
-          </div>
-          <button
-            className="check"
-            aria-label={t.done ? 'Позначити невиконаною' : 'Позначити виконаною'}
-            onClick={() => toggle(t.id)}
-          >
-            {t.done && <Check size={14} />}
-          </button>
-        </>
-      )}
+    <li key={t.id} className={`card${t.done ? ' done' : ''}${t.start ? ' timed' : ''}`}>
+      <div className="card-body" onClick={() => openEdit(t.id)}>
+        <div className="card-title">{t.text}</div>
+        <div className="card-sub">
+          <Clock size={13} />
+          {timeLabel(t)}
+        </div>
+      </div>
+      <button
+        className="check"
+        aria-label={t.done ? 'Позначити невиконаною' : 'Позначити виконаною'}
+        onClick={() => toggle(t.id)}
+      >
+        {t.done && <Check size={14} />}
+      </button>
     </li>
   )
 
@@ -238,7 +232,10 @@ export default function App() {
           <>
             {active.length > 0 && (
               <section>
-                <h3>В процесі <span className="count">{active.length}</span></h3>
+                <h3>
+                  В процесі <span className="count">{active.length}</span>
+                  {activeMinutes > 0 && <span className="total">{formatDuration(activeMinutes)}</span>}
+                </h3>
                 <ul className="list">{active.map(renderTask)}</ul>
               </section>
             )}
@@ -248,7 +245,7 @@ export default function App() {
                 <ul className="list">{done.map(renderTask)}</ul>
               </section>
             )}
-            <p className="hint">Торкніться задачі, щоб змінити чи видалити. Свайп перемикає день.</p>
+            <p className="hint">Торкніться задачі, щоб змінити її чи видалити. Свайп перемикає день.</p>
           </>
         )}
       </main>
@@ -266,26 +263,15 @@ export default function App() {
         </button>
       </footer>
 
-      <div className={`backdrop${adding ? ' open' : ''}`} onClick={() => setAdding(false)} />
-      <form className={`add-sheet${adding ? ' open' : ''}`} onSubmit={addTask}>
-        <div className="add-head">
-          <span>Нова задача · {rel ?? formatShort(day)}</span>
-          <button type="button" className="link" onClick={() => setAdding(false)}>Готово</button>
-        </div>
-        <div className="add-row">
-          <input
-            ref={addInput}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Що потрібно зробити?"
-            enterKeyHint="send"
-            aria-label="Нова задача"
-          />
-          <button type="submit" className="fab small" disabled={!draft.trim()} aria-label="Додати">
-            <Plus size={22} />
-          </button>
-        </div>
-      </form>
+      <TaskSheet
+        open={sheetOpen}
+        task={editing}
+        dayLabel={rel ?? formatShort(day)}
+        onClose={closeSheet}
+        onSave={saveTask}
+        onDelete={removeEditing}
+        inputRef={addInput}
+      />
     </div>
   )
 }
